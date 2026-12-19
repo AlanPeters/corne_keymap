@@ -1,0 +1,5 @@
+description: Cycle to the next custom cat portrait on nice!view
+
+compatible: "zmk,behavior-cat-next"
+
+include: zero_param.yaml
