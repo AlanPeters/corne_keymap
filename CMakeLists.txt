@@ -1,1 +1,0 @@
-add_subdirectory_ifdef(CONFIG_SHIELD_NICE_VIEW_CUSTOM boards/shields/nice_view_custom)
