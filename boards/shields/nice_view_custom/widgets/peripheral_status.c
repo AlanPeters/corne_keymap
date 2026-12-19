@@ -27,9 +27,6 @@ LV_IMG_DECLARE(cat1_mood_1);
 LV_IMG_DECLARE(cat1_mood_2);
 LV_IMG_DECLARE(cat1_mood_3);
 LV_IMG_DECLARE(cat1_mood_4);
-LV_IMG_DECLARE(cat1_photo_p1);
-LV_IMG_DECLARE(cat1_photo_p4);
-LV_IMG_DECLARE(cat1_starry);
 
 static const lv_img_dsc_t *cat_art[] = {
     &cat1_mood_0,
@@ -37,9 +34,6 @@ static const lv_img_dsc_t *cat_art[] = {
     &cat1_mood_2,
     &cat1_mood_3,
     &cat1_mood_4,
-    &cat1_photo_p1,
-    &cat1_photo_p4,
-    &cat1_starry,
 };
 
 extern void zmk_cat_next_register_cb(void (*cb)(uint32_t param1));
