@@ -6,7 +6,6 @@
  */
 
 #include <zephyr/kernel.h>
-#include <zephyr/random/random.h>
 
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
@@ -25,33 +24,49 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <zmk/endpoints.h>
 #include <zmk/keymap.h>
 
-LV_IMG_DECLARE(cat2_manga_m1);
-LV_IMG_DECLARE(cat2_manga_m2);
-LV_IMG_DECLARE(cat2_manga_m3);
+LV_IMG_DECLARE(cat2_mood_0);
+LV_IMG_DECLARE(cat2_mood_1);
+LV_IMG_DECLARE(cat2_mood_2);
+LV_IMG_DECLARE(cat2_mood_3);
+LV_IMG_DECLARE(cat2_mood_4);
 
 static const lv_img_dsc_t *central_cat_art[] = {
-    &cat2_manga_m1,
-    &cat2_manga_m2,
-    &cat2_manga_m3,
+    &cat2_mood_0,
+    &cat2_mood_1,
+    &cat2_mood_2,
+    &cat2_mood_3,
+    &cat2_mood_4,
 };
 
-extern void zmk_cat_next_register_cb(void (*cb)(void));
+extern void zmk_cat_next_register_cb(void (*cb)(uint32_t param1));
 
 static lv_obj_t *central_cat_obj = NULL;
 static size_t current_central_cat_idx = 0;
+static uint32_t pending_central_param = 0;
 
-static void central_cat_cycle_work_cb(struct k_work *work) {
-    if (central_cat_obj != NULL) {
-        current_central_cat_idx = (current_central_cat_idx + 1) % ARRAY_SIZE(central_cat_art);
-        lv_img_set_src(central_cat_obj, central_cat_art[current_central_cat_idx]);
+static void central_cat_update_work_cb(struct k_work *work) {
+    if (central_cat_obj == NULL) {
+        return;
     }
+    uint32_t param = pending_central_param;
+    if (param == 0) {
+        current_central_cat_idx = (current_central_cat_idx + 1) % ARRAY_SIZE(central_cat_art);
+    } else {
+        size_t mood = (size_t)(param - 1);
+        if (mood >= ARRAY_SIZE(central_cat_art)) {
+            mood = ARRAY_SIZE(central_cat_art) - 1;
+        }
+        current_central_cat_idx = mood;
+    }
+    lv_img_set_src(central_cat_obj, central_cat_art[current_central_cat_idx]);
 }
 
-K_WORK_DEFINE(central_cat_cycle_work, central_cat_cycle_work_cb);
+K_WORK_DEFINE(central_cat_update_work, central_cat_update_work_cb);
 
-static void nice_view_custom_next_central_cat(void) {
+static void nice_view_custom_central_cat_event(uint32_t param1) {
     if (zmk_display_is_initialized()) {
-        k_work_submit_to_queue(zmk_display_work_q(), &central_cat_cycle_work);
+        pending_central_param = param1;
+        k_work_submit_to_queue(zmk_display_work_q(), &central_cat_update_work);
     }
 }
 
@@ -114,7 +129,6 @@ static void draw_top(lv_obj_t *widget, lv_color_t cbuf[], const struct status_st
     lv_canvas_draw_text(canvas, 0, 0, CANVAS_SIZE, &label_dsc, output_text);
 
     // Draw 5 compact Bluetooth profile dots across y = 24
-    // Solid circle = active profile, hollow ring = paired/bonded, 2x2 dot = open
     static const int dot_xs[NICEVIEW_PROFILE_COUNT] = {8, 21, 34, 47, 60};
     const int dot_y = 24;
 
@@ -275,13 +289,13 @@ int zmk_widget_status_init(struct zmk_widget_status *widget, lv_obj_t *parent) {
     lv_obj_align(bottom, LV_ALIGN_TOP_LEFT, -44, 0);
     lv_canvas_set_buffer(bottom, widget->cbuf2, CANVAS_SIZE, CANVAS_SIZE, LV_IMG_CF_TRUE_COLOR);
 
-    // Child 2: Cat #2 68x108 art (rotated 108x68, LVGL x = 20..127 => physical y = 32..139)
+    // Child 2: Cat #2 68x108 WPM mood art (starts asleep at mood 0!)
     lv_obj_t *art = lv_img_create(widget->obj);
-    current_central_cat_idx = sys_rand32_get() % ARRAY_SIZE(central_cat_art);
+    current_central_cat_idx = 0;
     lv_img_set_src(art, central_cat_art[current_central_cat_idx]);
     lv_obj_align(art, LV_ALIGN_TOP_LEFT, 20, 0);
     central_cat_obj = art;
-    zmk_cat_next_register_cb(nice_view_custom_next_central_cat);
+    zmk_cat_next_register_cb(nice_view_custom_central_cat_event);
 
     sys_slist_append(&widgets, &widget->node);
     widget_battery_status_init();

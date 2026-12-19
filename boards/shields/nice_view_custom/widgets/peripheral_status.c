@@ -6,7 +6,6 @@
  */
 
 #include <zephyr/kernel.h>
-#include <zephyr/random/random.h>
 
 #include <zephyr/logging/log.h>
 LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
@@ -23,43 +22,55 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #include "peripheral_status.h"
 
-LV_IMG_DECLARE(cat_photo_p1);
-LV_IMG_DECLARE(cat_photo_p2);
-LV_IMG_DECLARE(cat_photo_p3);
-LV_IMG_DECLARE(cat_photo_p4);
-LV_IMG_DECLARE(cat_manga_m1);
-LV_IMG_DECLARE(cat_manga_m2);
-LV_IMG_DECLARE(cat_manga_m3);
-LV_IMG_DECLARE(cat_starry);
+LV_IMG_DECLARE(cat1_mood_0);
+LV_IMG_DECLARE(cat1_mood_1);
+LV_IMG_DECLARE(cat1_mood_2);
+LV_IMG_DECLARE(cat1_mood_3);
+LV_IMG_DECLARE(cat1_mood_4);
+LV_IMG_DECLARE(cat1_photo_p1);
+LV_IMG_DECLARE(cat1_photo_p4);
+LV_IMG_DECLARE(cat1_starry);
 
 static const lv_img_dsc_t *cat_art[] = {
-    &cat_photo_p1,
-    &cat_photo_p2,
-    &cat_photo_p3,
-    &cat_photo_p4,
-    &cat_manga_m1,
-    &cat_manga_m2,
-    &cat_manga_m3,
-    &cat_starry,
+    &cat1_mood_0,
+    &cat1_mood_1,
+    &cat1_mood_2,
+    &cat1_mood_3,
+    &cat1_mood_4,
+    &cat1_photo_p1,
+    &cat1_photo_p4,
+    &cat1_starry,
 };
 
-extern void zmk_cat_next_register_cb(void (*cb)(void));
+extern void zmk_cat_next_register_cb(void (*cb)(uint32_t param1));
 
 static lv_obj_t *cat_art_obj = NULL;
 static size_t current_cat_idx = 0;
+static uint32_t pending_periph_param = 0;
 
-static void cat_cycle_work_cb(struct k_work *work) {
-    if (cat_art_obj != NULL) {
-        current_cat_idx = (current_cat_idx + 1) % ARRAY_SIZE(cat_art);
-        lv_img_set_src(cat_art_obj, cat_art[current_cat_idx]);
+static void cat_update_work_cb(struct k_work *work) {
+    if (cat_art_obj == NULL) {
+        return;
     }
+    uint32_t param = pending_periph_param;
+    if (param == 0) {
+        current_cat_idx = (current_cat_idx + 1) % ARRAY_SIZE(cat_art);
+    } else {
+        size_t mood = (size_t)(param - 1);
+        if (mood > 4) {
+            mood = 4;
+        }
+        current_cat_idx = mood;
+    }
+    lv_img_set_src(cat_art_obj, cat_art[current_cat_idx]);
 }
 
-K_WORK_DEFINE(cat_cycle_work, cat_cycle_work_cb);
+K_WORK_DEFINE(cat_update_work, cat_update_work_cb);
 
-static void nice_view_custom_next_cat(void) {
+static void nice_view_custom_periph_cat_event(uint32_t param1) {
     if (zmk_display_is_initialized()) {
-        k_work_submit_to_queue(zmk_display_work_q(), &cat_cycle_work);
+        pending_periph_param = param1;
+        k_work_submit_to_queue(zmk_display_work_q(), &cat_update_work);
     }
 }
 
@@ -151,12 +162,13 @@ int zmk_widget_status_init(struct zmk_widget_status *widget, lv_obj_t *parent) {
     lv_obj_align(top, LV_ALIGN_TOP_RIGHT, 0, 0);
     lv_canvas_set_buffer(top, widget->cbuf, CANVAS_SIZE, CANVAS_SIZE, LV_IMG_CF_TRUE_COLOR);
 
+    // Starts asleep at mood 0; WPM & "cat" Easter egg drive moods 0..4 in sync with central!
     lv_obj_t *art = lv_img_create(widget->obj);
-    current_cat_idx = sys_rand32_get() % ARRAY_SIZE(cat_art);
+    current_cat_idx = 0;
     lv_img_set_src(art, cat_art[current_cat_idx]);
     lv_obj_align(art, LV_ALIGN_TOP_LEFT, 0, 0);
     cat_art_obj = art;
-    zmk_cat_next_register_cb(nice_view_custom_next_cat);
+    zmk_cat_next_register_cb(nice_view_custom_periph_cat_event);
 
     sys_slist_append(&widgets, &widget->node);
     widget_battery_status_init();
