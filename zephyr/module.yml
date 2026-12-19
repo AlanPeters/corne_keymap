@@ -1,0 +1,5 @@
+name: nice-view-custom
+build:
+  cmake: .
+  settings:
+    board_root: .
